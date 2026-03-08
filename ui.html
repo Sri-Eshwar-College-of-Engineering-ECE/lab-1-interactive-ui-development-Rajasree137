@@ -1,0 +1,219 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dynamic Information Portal — Lab 1</title>
+  <style>
+    :root{
+      --gap: 1rem;
+      --card-bg: #fff;
+      --page-bg: #f4f7fb;
+      --accent: #2563eb;
+      --muted: #6b7280;
+      --radius: 8px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%;margin:0;background:var(--page-bg);color:#0f172a}
+    header{
+      background:linear-gradient(90deg,#0ea5e9 0%, #2563eb 100%);
+      color:white;padding:1rem 1.25rem;
+    }
+    .container{max-width:1100px;margin:0 auto;padding:1rem;}
+    header h1{margin:0;font-size:1.25rem;letter-spacing:0.2px}
+    header p{margin:.25rem 0 0;font-size:.9rem;opacity:.95}
+    .controls{display:flex;gap:.75rem;flex-wrap:wrap;margin:1rem 0;align-items:center}
+    .controls input[type="search"], .controls select{
+      padding:.5rem .75rem;border-radius:6px;border:1px solid #d1d5db;background:white;min-width:160px;
+      box-shadow:0 1px 0 rgba(0,0,0,0.02);
+    }
+    .controls .count{margin-left:auto;color:var(--muted);font-size:.9rem}
+    main{padding-bottom:2rem}
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap:var(--gap);
+    }
+    .card{
+      background:var(--card-bg);
+      border-radius:var(--radius);
+      overflow:hidden;
+      box-shadow:0 6px 18px rgba(12,18,31,0.06);
+      display:flex;flex-direction:column;
+      min-height:160px;
+      transition:transform .12s ease,box-shadow .12s ease;
+    }
+    .card:hover{transform:translateY(-4px);box-shadow:0 12px 28px rgba(12,18,31,0.08)}
+    .card img{width:100%;height:140px;object-fit:cover;display:block}
+    .card .body{padding:.75rem 1rem;flex:1;display:flex;flex-direction:column}
+    .card h3{margin:0 0 .35rem;font-size:1.03rem}
+    .card p{margin:0 0 .5rem;color:var(--muted);font-size:.92rem;flex:1}
+    .meta{display:flex;gap:.5rem;align-items:center;font-size:.82rem;color:var(--muted)}
+    .badge{background:#eef2ff;color:#1e3a8a;padding:.18rem .45rem;border-radius:999px;font-weight:600}
+    .loader, .error{display:flex;align-items:center;justify-content:center;padding:2rem;border-radius:8px;background:white;box-shadow:0 6px 18px rgba(12,18,31,0.04)}
+    footer{padding:1rem 0;text-align:center;color:var(--muted);font-size:.85rem}
+    @media (max-width:520px){
+      header h1{font-size:1rem}
+      .controls .count{width:100%;margin-left:0;text-align:left}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>Dynamic Information Portal</h1>
+      <p id="subtitle">Client-side rendering • Responsive grid • Simulated API with Promises</p>
+    </div>
+  </header>
+
+  <main class="container" role="main">
+    <section aria-labelledby="controls-heading">
+      <div class="controls" aria-hidden="false">
+        <label for="search" class="sr-only">Search</label>
+        <input id="search" type="search" placeholder="Search title or summary…" />
+        <select id="category">
+          <option value="all">All categories</option>
+        </select>
+        <button id="refresh">Refresh</button>
+        <div class="count" id="count">Loading…</div>
+      </div>
+    </section>
+
+    <section aria-live="polite" id="content">
+      <div id="status"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </main>
+
+  <footer></footer>
+
+  <script>
+    
+    function fetchData() {
+      return new Promise((resolve, reject) => {
+        setTimeout(() => {
+          
+          const fail = false;
+          if (fail) return reject(new Error('Simulated network error'));
+
+          const categories = ['News','Research','Tools','Events'];
+          const items = Array.from({length:12}).map((_,i) => {
+            const cat = categories[i % categories.length];
+            return {
+              id: `item-${i+1}`,
+              title: `${cat} Item ${i+1}`,
+              image: `https://picsum.photos/seed/${i+10}/600/360`,
+              summary: `This is a short summary for ${cat.toLowerCase()} item ${i+1}. It demonstrates client-side rendering.`,
+              category: cat,
+              url: '#'
+            };
+          });
+          resolve({ items, categories });
+        }, 800);
+      });
+    }
+    const grid = document.getElementById('grid');
+    const status = document.getElementById('status');
+    const countEl = document.getElementById('count');
+    const searchInput = document.getElementById('search');
+    const categorySelect = document.getElementById('category');
+    const refreshBtn = document.getElementById('refresh');
+
+    function showLoading(message = 'Loading…') {
+      status.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'loader';
+      div.textContent = message;
+      status.appendChild(div);
+    }
+
+    function showError(err) {
+      status.innerHTML = '';
+      const div = document.createElement('div');
+      div.className = 'error';
+      div.textContent = 'Error: ' + (err && err.message ? err.message : String(err));
+      status.appendChild(div);
+    }
+
+    function clearStatus() { status.innerHTML = ''; }
+
+    function renderItems(items) {
+      grid.innerHTML = '';
+      if (!items.length) {
+        grid.innerHTML = '<div class="loader">No results</div>';
+        countEl.textContent = '0 items';
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      items.forEach(it => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.setAttribute('aria-labelledby', it.id + '-title');
+        card.innerHTML = `
+          <img src="${it.image}" alt="${escapeHtml(it.title)}" loading="lazy" />
+          <div class="body">
+            <h3 id="${it.id}-title">${escapeHtml(it.title)}</h3>
+            <p>${escapeHtml(it.summary)}</p>
+            <div class="meta">
+              <span class="badge">${escapeHtml(it.category)}</span>
+              <a href="${it.url}" style="margin-left:auto;color:var(--accent);text-decoration:none">Open</a>
+            </div>
+          </div>
+        `;
+        frag.appendChild(card);
+      });
+      grid.appendChild(frag);
+      countEl.textContent = `${items.length} item${items.length>1?'s':''}`;
+    }
+
+    function escapeHtml(str){
+      return String(str)
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'",'&#39;');
+    }
+    let allItems = [];
+
+    function applyFilters() {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      const cat = categorySelect.value;
+      let filtered = allItems.slice();
+      if (cat && cat !== 'all') filtered = filtered.filter(i => i.category === cat);
+      if (q) filtered = filtered.filter(i => (i.title + ' ' + i.summary).toLowerCase().includes(q));
+      renderItems(filtered);
+    }
+    async function init() {
+      showLoading();
+      try {
+        const resp = await fetchData();
+        allItems = resp.items || [];
+        populateCategories(resp.categories || []);
+        clearStatus();
+        applyFilters();
+      } catch (err) {
+        showError(err);
+      }
+    }
+
+    function populateCategories(categories){
+      const cats = Array.isArray(categories) ? categories : [];
+      categorySelect.innerHTML = '<option value="all">All categories</option>';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        categorySelect.appendChild(opt);
+      });
+    }
+
+    searchInput.addEventListener('input', () => requestAnimationFrame(applyFilters));
+    categorySelect.addEventListener('change', applyFilters);
+    refreshBtn.addEventListener('click', () => init());
+
+    init();
+  </script>
+</body>
+</html>
